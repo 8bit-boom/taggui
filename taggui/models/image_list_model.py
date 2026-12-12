@@ -99,6 +99,7 @@ class ImageListModel(QAbstractListModel):
                          int(self.image_list_image_width * height / width))
 
     def load_directory(self, directory_path: Path):
+        self.beginResetModel()
         self.images.clear()
         self.undo_stack.clear()
         self.redo_stack.clear()
@@ -169,7 +170,7 @@ class ImageListModel(QAbstractListModel):
                          file_size=file_size, has_caption_file=has_caption_file)
             self.images.append(image)
         self.images.sort(key=lambda image_: image_.path)
-        self.modelReset.emit()
+        self.endResetModel()
 
     def add_to_undo_stack(self, action_name: str,
                           should_ask_for_confirmation: bool):

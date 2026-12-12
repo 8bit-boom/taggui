@@ -408,6 +408,38 @@ lifetime:
   `taggui/auto_captioning/models/qwen3_vl.py:get_generation_parameters()`).
   Thinking-disabled generation (and every non-thinking model) is
   unaffected - the settings are passed straight through as before.
+- **`ImageListModel.load_directory()` and `TagCounterModel.count_tags()`
+  reset their data without calling `beginResetModel()`, emitting the bare
+  `modelReset` signal directly instead.** This desyncs any
+  `QSortFilterProxyModel`-based view of them (`ProxyImageListModel`,
+  `ProxyTagCounterModel`): a proxy model listens for the source's
+  `modelAboutToBeReset` signal (emitted by `beginResetModel()`) to call
+  its own `beginResetModel()` first, and without it, reacting to
+  `modelReset` by calling its own `endResetModel()` has no matching
+  begin - printing `endResetModel called on ProxyImageListModel(...)
+  without calling beginResetModel first` (and the same for
+  `ProxyTagCounterModel`) to the console on every directory load or
+  dataset-tag recount. Harmless on its own (Qt only warns), but a sign
+  the proxy's internal persistent-index bookkeeping wasn't being kept in
+  sync with the source the way it's supposed to be. Fixed by wrapping
+  each reset in a real `beginResetModel()`/`endResetModel()` pair
+  (`taggui/models/image_list_model.py`,
+  `taggui/models/tag_counter_model.py`).
+- **Loading local auto-captioning models could stall for a minute or more
+  on an unrelated Hugging Face Hub network call.** `transformers`'
+  optional "Hub kernels" feature checks the Hub for an accelerated,
+  Hub-hosted implementation of various ops whenever one of its own model
+  classes is imported - including, apparently, a Mamba kernel lookup
+  while loading a completely unrelated (non-Mamba) local model - and does
+  this unconditionally unless told not to. When the Hub API rate-limits
+  that request (`HTTP Error 429`), `huggingface_hub` retries with a
+  growing backoff, stalling local model loading - which never needed the
+  network at all - for no benefit, since this app always picks its own
+  attention implementation (`Default`/`SDPA`/`FlashAttention 2`) and
+  never asks for one of these. Fixed by setting `USE_HUB_KERNELS=NO`
+  (`os.environ.setdefault`, so an explicit user setting is left alone) as
+  early as possible in `run_gui.py`, before `transformers` or anything
+  that imports it (`taggui/run_gui.py`).
 
 ## Known limitations / things to verify on real hardware
 

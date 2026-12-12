@@ -4,6 +4,19 @@ import sys
 import traceback
 import warnings
 
+# Must be set before `transformers` (or anything that imports it) is
+# imported below - `transformers` checks this environment variable itself
+# whenever it considers fetching a "Hub kernel" (an optional, Hub-hosted
+# accelerated implementation of some op), including for ops unrelated to
+# whatever model is actually being loaded (e.g. a Mamba kernel lookup has
+# been observed while loading an unrelated model). This app always picks
+# its own attention implementation (`Default`/`SDPA`/`FlashAttention 2`)
+# and never asks for one of these, so the lookup has no upside here - only
+# a downside: it can stall for a minute or more if the Hub API rate-limits
+# the request, making local model loading look frozen. `setdefault` leaves
+# a user's own explicit setting alone.
+os.environ.setdefault('USE_HUB_KERNELS', 'NO')
+
 import pillow_avif  # noqa: F401
 import transformers
 from PySide6.QtGui import QImageReader
